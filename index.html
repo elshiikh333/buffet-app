@@ -855,7 +855,7 @@ $('cp_btn').onclick=function(){
     .catch(function(e){ alertBox(e.message,'err'); b.disabled=false; });
 };
 
-if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
+/* التسجيل متوقف مؤقتًا: service worker بيكسر جسر JSONP مع Apps Script في كروم. */
 boot();
 </script>
 </body>
