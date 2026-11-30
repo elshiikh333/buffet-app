@@ -1,4 +1,4 @@
-var CACHE = 'buffet-shell-v2';
+var CACHE = 'buffet-shell-v3';
 var SHELL = ['./', 'index.html', 'manifest.webmanifest'];
 
 self.addEventListener('install', function (e) {
@@ -19,6 +19,14 @@ self.addEventListener('fetch', function (e) {
   var u = new URL(e.request.url);
   if (u.origin !== location.origin) return;
   if (e.request.method !== 'GET') return;
+  if (e.request.mode === 'navigate' || u.pathname.endsWith('/index.html')) {
+    e.respondWith(fetch(e.request).then(function (res) {
+      var cp = res.clone();
+      caches.open(CACHE).then(function (c) { c.put(e.request, cp); });
+      return res;
+    }).catch(function () { return caches.match('index.html'); }));
+    return;
+  }
   e.respondWith(caches.match(e.request).then(function (hit) {
     if (hit) return hit;
     return fetch(e.request).then(function (res) {
