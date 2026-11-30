@@ -120,7 +120,7 @@ function alertBox(msg, kind){
 function money(p){ return (p/100).toLocaleString('ar-EG') + ' ج.م'; }
 function monthNow(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
 
-var API_BASE = 'https://script.google.com/macros/s/AKfycbwkU00L0ZPPfw_Q-JaOartqDNVPXtK10eR7-aUKb3kD5MILUmcK2ZznM7ipZKtHuLoS7w/exec';
+var API_BASE = 'https://script.google.com/macros/s/AKfycbzkvrUySIJtiLNUpVA2eAfAGaptddMwh3bwQfP6zRHC6BSsDABbKB6EoO8VFp-P-lVf/exec';
 var READ_FNS = { bootstrap:1, listRegister:1, listHospitality:1, settlement:1, reviewList:1, listUsers:1, noteList:1, noteGet:1 };
 
 function jsonpCall(payload){
