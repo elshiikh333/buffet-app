@@ -132,7 +132,7 @@ function jsonpCall(payload){
     function cleanup(){ clearTimeout(t); delete window[cb]; if(s.parentNode) s.parentNode.removeChild(s); }
     window[cb] = function(r){ if(done) return; done=true; cleanup(); resolve(r); };
     s.onerror = function(){ if(done) return; done=true; cleanup(); reject(new Error('مش قادر أوصل للسيرفر.')); };
-    s.src = API_BASE + '?api=1&callback=' + cb + '&payload=' + encodeURIComponent(JSON.stringify(payload)) + '&n=' + Math.random();
+    s.src = API_BASE + '?api=1&callback=' + cb + (payload.rid ? ('&rid=' + encodeURIComponent(payload.rid)) : '') + '&payload=' + encodeURIComponent(JSON.stringify(payload)) + '&n=' + Math.random();
     document.head.appendChild(s);
   });
 }
