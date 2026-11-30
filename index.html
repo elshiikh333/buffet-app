@@ -5,6 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f6b63">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="dns-prefetch" href="https://script.google.com">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -121,7 +123,11 @@ function money(p){ return (p/100).toLocaleString('ar-EG') + ' ج.م'; }
 function monthNow(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
 
 var API_BASE = 'https://script.google.com/macros/s/AKfycbzkvrUySIJtiLNUpVA2eAfAGaptddMwh3bwQfP6zRHC6BSsDABbKB6EoO8VFp-P-lVf/exec';
-var READ_FNS = { bootstrap:1, listRegister:1, listHospitality:1, settlement:1, reviewList:1, listUsers:1, noteList:1, noteGet:1 };
+var READ_FNS = { bootstrap:1, snapshot:1, listRegister:1, listHospitality:1, settlement:1, reviewList:1, listUsers:1, noteList:1, noteGet:1 };
+/* كتابات صغيرة تروح بـ GET في تنفيذ واحد بدل POST + polling */
+var WRITE_GET = { login:1, firstSetup:1, changePassword:1, addPerson:1, decide:1, addHospitality:1, signHospitality:1, createAccount:1, setActive:1, resetPassword:1, saveBuffet:1, reviewFix:1 };
+var MEM = {};
+var MEM_TTL = 180000;
 
 function jsonpCall(payload){
   return new Promise(function(resolve,reject){
@@ -161,34 +167,63 @@ function waitResult(rid){
       jsonpCall({ rid: rid }).then(function(r){
         if(r && r.pending === true){
           if(tries > 25) return reject(new Error('السيرفر اتأخر. جرّب تاني.'));
-          setTimeout(tick, 900);
+          setTimeout(tick, 400);
           return;
         }
         resolve(r);
       }).catch(function(e){
         if(tries > 25) return reject(e);
-        setTimeout(tick, 900);
+        setTimeout(tick, 400);
       });
     }
     tick();
   });
 }
 
+function unwrap(r){
+  if(r && r.ok) return r.data;
+  throw new Error((r && r.error) || 'خطأ غير معروف');
+}
 function call(fn, args){
   var payload = { fn: fn, args: args || {}, token: state.token };
-  if(READ_FNS[fn]){
-    return jsonpCall(payload).then(function(r){
-      if(r && r.ok) return r.data;
-      throw new Error((r && r.error) || 'خطأ غير معروف');
-    });
-  }
+  if(READ_FNS[fn]) return jsonpCall(payload).then(unwrap);
+  if(WRITE_GET[fn]) return jsonpCall(payload).then(function(r){ MEM = {}; return unwrap(r); });
   var rid = 'r' + Date.now() + Math.floor(Math.random()*1e6);
   payload.rid = rid;
   postCall(payload);
-  return waitResult(rid).then(function(r){
-    if(r && r.ok) return r.data;
-    throw new Error((r && r.error) || 'خطأ غير معروف');
-  });
+  return waitResult(rid).then(function(r){ MEM = {}; return unwrap(r); });
+}
+
+function cacheKey(fn, args){ return fn + '|' + JSON.stringify(args || {}); }
+function callCached(fn, args){
+  var k = cacheKey(fn, args), hit = MEM[k];
+  if(hit && (Date.now() - hit.t) < MEM_TTL) return Promise.resolve(hit.d);
+  return call(fn, args).then(function(d){ MEM[k] = { t: Date.now(), d: d }; return d; });
+}
+function primeCache(fn, args, d){
+  if(d === undefined || d === null) return;
+  MEM[cacheKey(fn, args)] = { t: Date.now(), d: d };
+}
+function primeFrom(res){
+  if(!res) return;
+  primeCache('listRegister',{month:''},res.register);
+  primeCache('listHospitality',{month:''},res.hosp);
+  primeCache('noteList',{month:monthNow()},res.notes);
+  primeCache('settlement',{month:monthNow()},res.settle);
+  primeCache('listUsers',{},res.users);
+  primeCache('reviewList',{},res.review);
+}
+/* لقطة محفوظة: تفتح الشاشة فورًا وبعدها تتحدّث في الخلفية */
+var SNAP_KEY = 'buffet.snap.v1';
+function snapSave(res){ try{ localStorage.setItem(SNAP_KEY, JSON.stringify({t:Date.now(), d:res})); }catch(e){} }
+function snapLoad(){
+  try{
+    var raw=localStorage.getItem(SNAP_KEY); if(!raw) return null;
+    var o=JSON.parse(raw);
+    if(!o || !o.d || !o.d.bootstrap) return null;
+    if(Date.now()-o.t > 6*3600*1000) return null;
+    return o.d;
+  }catch(e){ return null; }
 }
 
 function show(id){
@@ -197,14 +232,34 @@ function show(id){
 }
 
 /* ---------- بداية ---------- */
+function applyBoot(data){
+  state.buffets = data.buffets || [];
+  state.config = data.config || {};
+  state.categories = data.categories || [];
+  if(data.needsSetup){ show('setup'); return; }
+  if(!state.token){ show('login'); return; }
+  enter(data);
+}
+
 function boot(){
-  call('bootstrap').then(function(data){
-    state.buffets = data.buffets || [];
-    state.config = data.config || {};
-    state.categories = data.categories || [];
-    if(data.needsSetup){ show('setup'); return; }
-    if(!state.token){ show('login'); return; }
-    return enter(data);
+  var useSnap = !!state.token;
+  var cached = useSnap ? snapLoad() : null;
+  if(cached){
+    primeFrom(cached);
+    try { applyBoot(cached.bootstrap); } catch(e) {}
+    var before = JSON.stringify(cached);
+    call('snapshot').then(function(res){
+      if(!res || !res.bootstrap) return;
+      primeFrom(res); snapSave(res);
+      if(JSON.stringify(res) !== before && state.user) openTab(state.tab || firstTab());
+    }).catch(function(){});
+    return;
+  }
+  call(useSnap ? 'snapshot' : 'bootstrap').then(function(res){
+    var data = useSnap ? (res && res.bootstrap) : res;
+    if(!data) throw new Error('رد غير متوقع من السيرفر.');
+    if(useSnap){ primeFrom(res); snapSave(res); }
+    applyBoot(data);
   }).catch(function(e){
     state.token=''; localStorage.removeItem('buffet.token'); show('login'); alertBox(e.message,'err');
   });
@@ -217,6 +272,14 @@ function enter(data){
   $('who').textContent = state.user.name + (data.buffetName ? ' — ' + data.buffetName : ' — ' + roleLabel(state.user.role));
   if(state.user.must_change){ show('chpw'); return; }
   show('app'); reviewBanner(); buildTabs(); openTab(state.tab || firstTab());
+  prefetch();
+}
+function prefetch(){
+  var jobs=[['listRegister',{month:''}],['listHospitality',{month:''}],['noteList',{month:monthNow()}]];
+  if(state.user.role!=='buffet') jobs.push(['settlement',{month:monthNow()}]);
+  if(state.user.role==='admin') jobs.push(['listUsers',{}]);
+  if(state.reviewCount) jobs.push(['reviewList',{}]);
+  jobs.forEach(function(j){ callCached(j[0], j[1]).catch(function(){}); });
 }
 function reviewBanner(){
   var old=$('rbanner'); if(old && old.parentNode) old.parentNode.removeChild(old);
@@ -319,7 +382,7 @@ function renderRegister(){
 }
 
 function loadRegister(target){
-  call('listRegister', { month:'' }).then(function(data){
+  callCached('listRegister', { month:'' }).then(function(data){
     target.innerHTML='';
     if(!data.rows.length){ target.appendChild(el('p','muted','مفيش سجلات لسه.')); return; }
     var t=el('table');
@@ -350,7 +413,7 @@ function renderPending(){
   var v=$('view'); var card=el('div','card');
   card.appendChild(el('h2',null,'طلبات بانتظار الاعتماد'));
   var box=el('div'); card.appendChild(box); v.appendChild(card);
-  call('listRegister',{month:''}).then(function(data){
+  callCached('listRegister',{month:''}).then(function(data){
     var rows=data.rows.filter(function(r){ return r.status==='pending'; });
     if(!rows.length){ box.appendChild(el('p','muted','مفيش طلبات معلقة.')); return; }
     rows.forEach(function(r){
@@ -392,7 +455,7 @@ function renderReview(){
   card.appendChild(el('h2',null,'بنود محتاج مراجعة'));
   card.appendChild(el('p','muted','عدّل الاسم أو رقم القيد حسب كشف الموظفين وبعدها اضغط «تم». لو مش عارف اضغط «مش عارف» وهيترفع للمعتمد.'));
   var box=el('div'); card.appendChild(box); v.appendChild(card);
-  call('reviewList',{}).then(function(d){
+  callCached('reviewList',{}).then(function(d){
     if(!d.rows.length){ box.appendChild(el('p','muted','مفيش بنود محتاجة مراجعة.')); return; }
     box.appendChild(el('p','muted','عدد البنود: '+d.rows.length+' · كشف الموظفين: '+(d.masterCount||0)+' موظف'));
     d.rows.forEach(function(r){
@@ -459,7 +522,7 @@ function renderHosp(){
   card.appendChild(add);
   var list=el('div'); card.appendChild(list); v.appendChild(card);
 
-  call('listHospitality',{month:''}).then(function(rows){
+  callCached('listHospitality',{month:''}).then(function(rows){
     if(!rows.length){ list.appendChild(el('p','muted','مفيش بونات ضيافة.')); return; }
     var t=el('table'); var thead=el('thead'); var hr=el('tr');
     ['المستفيد','المبلغ','التاريخ','البوفيه','الحالة',''].forEach(function(h){ hr.appendChild(el('th',null,h)); });
@@ -497,7 +560,7 @@ function renderSettle(){
   var out=el('div'); card.appendChild(out); v.appendChild(card);
   function load(){
     out.innerHTML='';
-    call('settlement',{month:monthI.value}).then(function(d){
+    callCached('settlement',{month:monthI.value}).then(function(d){
       var t=el('table'); var thead=el('thead'); var hr=el('tr');
       ['البوفيه','العدد','١٢٠','١٥٠','٢٠٠','٣٠٠','٤٥٠','٦٠٠','القيمة'].forEach(function(h){ hr.appendChild(el('th',null,h)); });
       thead.appendChild(hr); t.appendChild(thead);
@@ -655,7 +718,7 @@ function saveNote(btn, status, month, t){
 function loadNotes(month, box){
   box.innerHTML='';
   box.appendChild(el('div','muted','بنحمّل…'));
-  call('noteList',{month:month}).then(function(rows){
+  callCached('noteList',{month:month}).then(function(rows){
     box.innerHTML='';
     if(!rows || !rows.length){ box.appendChild(el('div','muted','مفيش ملاحظات للشهر ده.')); return; }
     rows.forEach(function(r){
@@ -731,7 +794,7 @@ function renderAdmin(){
   var card3=el('div','card');
   card3.appendChild(el('h2',null,'الحسابات'));
   var list=el('div'); card3.appendChild(list); v.appendChild(card3);
-  call('listUsers').then(function(users){
+  callCached('listUsers',{}).then(function(users){
     var t=el('table'); var thead=el('thead'); var hr=el('tr');
     ['المستخدم','الاسم','الدور','البوفيه','الحالة',''].forEach(function(h){ hr.appendChild(el('th',null,h)); });
     thead.appendChild(hr); t.appendChild(thead);
@@ -790,7 +853,7 @@ function renderAdmin(){
       .catch(function(e){ alertBox(e.message,'err'); mBtn.disabled=false; }); };
   masterCard.appendChild(mBtn);
   v.appendChild(masterCard);
-  call('reviewList',{}).then(function(d){ mCount.textContent='عدد الموظفين في الكشف دلوقتي: '+(d.masterCount||0); })
+  callCached('reviewList',{}).then(function(d){ mCount.textContent='عدد الموظفين في الكشف دلوقتي: '+(d.masterCount||0); })
     .catch(function(){});
   function showImport(r,committed){
     iOut.innerHTML='';
@@ -839,13 +902,13 @@ function renderAdmin(){
 $('su_btn').onclick=function(){
   var b=this; b.disabled=true;
   call('firstSetup',{ username:$('su_user').value, name:$('su_name').value, password:$('su_pass').value })
-    .then(function(d){ state.token=d.token; localStorage.setItem('buffet.token',d.token); boot(); })
+    .then(function(d){ state.token=d.token; localStorage.setItem('buffet.token',d.token); try{localStorage.removeItem('buffet.snap.v1');}catch(e){} boot(); })
     .catch(function(e){ alertBox(e.message,'err'); b.disabled=false; });
 };
 $('li_btn').onclick=function(){
   var b=this; b.disabled=true;
   call('login',{ username:$('li_user').value, password:$('li_pass').value })
-    .then(function(d){ state.token=d.token; localStorage.setItem('buffet.token',d.token); boot(); })
+    .then(function(d){ state.token=d.token; localStorage.setItem('buffet.token',d.token); try{localStorage.removeItem('buffet.snap.v1');}catch(e){} boot(); })
     .catch(function(e){ alertBox(e.message,'err'); b.disabled=false; });
 };
 $('cp_btn').onclick=function(){
