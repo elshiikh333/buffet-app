@@ -121,7 +121,7 @@ function money(p){ return (p/100).toLocaleString('ar-EG') + ' ج.م'; }
 function monthNow(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
 
 var API_BASE = 'https://script.google.com/macros/s/AKfycbwkU00L0ZPPfw_Q-JaOartqDNVPXtK10eR7-aUKb3kD5MILUmcK2ZznM7ipZKtHuLoS7w/exec';
-var READ_FNS = { bootstrap:1, listRegister:1, listHospitality:1, settlement:1, reviewList:1, listUsers:1 };
+var READ_FNS = { bootstrap:1, listRegister:1, listHospitality:1, settlement:1, reviewList:1, listUsers:1, noteList:1, noteGet:1 };
 
 function jsonpCall(payload){
   return new Promise(function(resolve,reject){
@@ -242,6 +242,7 @@ function buildTabs(){
   if(state.reviewCount) tabs.push(['review','المراجعة ('+state.reviewCount+')']);
   tabs.push(['hosp','بون الضيافة']);
   if(state.user.role!=='buffet') tabs.push(['settle','المستخلص']);
+  tabs.push(['notes','ملاحظات']);
   if(state.user.role==='admin') tabs.push(['admin','الحسابات']);
   var nav=$('tabs'); nav.innerHTML='';
   tabs.forEach(function(t){
@@ -257,6 +258,7 @@ function openTab(name){
   if(name==='pending') renderPending();
   if(name==='hosp') renderHosp();
   if(name==='settle') renderSettle();
+  if(name==='notes') renderNotes();
   if(name==='admin') renderAdmin();
 }
 
@@ -542,6 +544,149 @@ function renderSettle(){
 }
 
 /* ---------- الحسابات ---------- */
+
+/* ---------- ملاحظات صوتية وصور ---------- */
+var notePending = { data:'', mime:'', kind:'' };
+var recorder = null, recChunks = [];
+
+function renderNotes(){
+  var view=$('view');
+  notePending={data:'',mime:'',kind:''};
+  var card=el('div','card');
+  card.appendChild(el('h2',null,'ملاحظات صوتية وصور'));
+  card.appendChild(el('div','muted','سجّل ملاحظة صوتية أو صوّر حاجة — الملف بيتحفظ في ملفات البوفيهات وترجع تسمعه أو تشوفه من هنا.'));
+
+  card.appendChild(el('label',null,'الشهر'));
+  var m=document.createElement('input'); m.type='month'; m.id='nmonth'; m.value=monthNow(); card.appendChild(m);
+
+  var row=el('div','row'); row.style.marginTop='14px';
+  var recBtn=el('button',null,'تسجيل صوتي'); recBtn.id='recbtn';
+  recBtn.onclick=function(){ toggleRec(recBtn); };
+  var photoBtn=el('button','sec','صورة');
+  var pinput=document.createElement('input'); pinput.type='file'; pinput.accept='image/*'; pinput.capture='environment'; pinput.style.display='none';
+  photoBtn.onclick=function(){ pinput.click(); };
+  var audioBtn=el('button','sec','ملف صوتي');
+  var ainput=document.createElement('input'); ainput.type='file'; ainput.accept='audio/*'; ainput.style.display='none';
+  audioBtn.onclick=function(){ ainput.click(); };
+  row.appendChild(recBtn); row.appendChild(photoBtn); row.appendChild(audioBtn);
+  card.appendChild(row); card.appendChild(pinput); card.appendChild(ainput);
+
+  var status=el('div','muted',''); status.id='nstatus'; status.style.marginTop='10px'; card.appendChild(status);
+
+  card.appendChild(el('label',null,'ملاحظة نصية (اختياري)'));
+  var t=document.createElement('textarea'); t.id='ntext'; t.rows=2; card.appendChild(t);
+
+  var save=el('button',null,'حفظ الملاحظة'); save.style.marginTop='12px';
+  save.onclick=function(){ saveNote(save, status, m.value, t); };
+  card.appendChild(save);
+  view.appendChild(card);
+
+  var listCard=el('div','card'); listCard.appendChild(el('h2',null,'الملاحظات المحفوظة'));
+  var box=el('div'); box.id='nlist'; listCard.appendChild(box); view.appendChild(listCard);
+
+  pinput.onchange=function(){ if(pinput.files[0]) photoToPending(pinput.files[0], status); };
+  ainput.onchange=function(){ if(ainput.files[0]) fileToPending(ainput.files[0], status, 'audio'); };
+
+  loadNotes(m.value, box);
+  m.onchange=function(){ loadNotes(m.value, box); };
+}
+
+function photoToPending(file, status){
+  var r=new FileReader();
+  r.onload=function(){
+    var img=new Image();
+    img.onload=function(){
+      var max=1280, w=img.width, h=img.height;
+      if(w>max||h>max){ var sc=Math.min(max/w,max/h); w=Math.round(w*sc); h=Math.round(h*sc); }
+      var c=document.createElement('canvas'); c.width=w; c.height=h;
+      c.getContext('2d').drawImage(img,0,0,w,h);
+      notePending={data:c.toDataURL('image/jpeg',0.82), mime:'image/jpeg', kind:'photo'};
+      status.textContent='الصورة جاهزة ('+w+'×'+h+') — اضغط حفظ.';
+    };
+    img.src=r.result;
+  };
+  r.readAsDataURL(file);
+}
+
+function fileToPending(file, status, kind){
+  if(file.size > 6*1024*1024){ status.textContent='الملف كبير — الحد ٦ ميجا.'; return; }
+  var r=new FileReader();
+  r.onload=function(){ notePending={data:r.result, mime:file.type||'audio/webm', kind:kind}; status.textContent='الملف جاهز ('+Math.round(file.size/1024)+' ك.ب) — اضغط حفظ.'; };
+  r.readAsDataURL(file);
+}
+
+function toggleRec(btn){
+  var status=$('nstatus');
+  if(recorder && recorder.state==='recording'){ recorder.stop(); return; }
+  if(!navigator.mediaDevices || !window.MediaRecorder){ status.textContent='المتصفح ده مش بيدعم التسجيل — استخدم «ملف صوتي».'; return; }
+  navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+    recChunks=[];
+    recorder=new MediaRecorder(stream);
+    recorder.ondataavailable=function(e){ if(e.data && e.data.size) recChunks.push(e.data); };
+    recorder.onstop=function(){
+      stream.getTracks().forEach(function(tr){ tr.stop(); });
+      var blob=new Blob(recChunks,{type:recChunks[0]?recChunks[0].type:'audio/webm'});
+      var r=new FileReader();
+      r.onload=function(){
+        notePending={data:r.result, mime:blob.type, kind:'audio'};
+        status.textContent='التسجيل جاهز ('+Math.round(blob.size/1024)+' ك.ب) — اضغط حفظ.';
+        btn.textContent='تسجيل صوتي';
+      };
+      r.readAsDataURL(blob);
+    };
+    recorder.start();
+    btn.textContent='وقف التسجيل';
+    status.textContent='بيسجّل…';
+  }).catch(function(){ status.textContent='مفيش إذن ميكروفون — استخدم «ملف صوتي».'; });
+}
+
+function saveNote(btn, status, month, t){
+  var text=(t.value||'').trim();
+  if(!notePending.data && !text){ status.textContent='سجّل حاجة أو اكتب ملاحظة الأول.'; return; }
+  btn.disabled=true; status.textContent='بيحفظ…';
+  call('noteSave',{month:month, note:text, kind:notePending.kind||'text', mime:notePending.mime, data:notePending.data}).then(function(){
+    status.textContent='اتحفظت ✓';
+    notePending={data:'',mime:'',kind:''}; t.value='';
+    btn.disabled=false;
+    loadNotes(month, $('nlist'));
+  }).catch(function(e){ status.textContent=e.message; btn.disabled=false; });
+}
+
+function loadNotes(month, box){
+  box.innerHTML='';
+  box.appendChild(el('div','muted','بنحمّل…'));
+  call('noteList',{month:month}).then(function(rows){
+    box.innerHTML='';
+    if(!rows || !rows.length){ box.appendChild(el('div','muted','مفيش ملاحظات للشهر ده.')); return; }
+    rows.forEach(function(r){
+      var item=el('div'); item.style.borderTop='1px solid var(--line)'; item.style.padding='10px 0';
+      var head=el('div'); head.style.fontSize='14px'; head.style.color='var(--ink2)';
+      head.textContent=(r.kind==='audio'?'صوت — ':r.kind==='photo'?'صورة — ':'ملاحظة — ')+(r.buffet||'')+' — '+(r.by||'')+' — '+(r.ts||'');
+      item.appendChild(head);
+      if(r.note) item.appendChild(el('div',null,r.note));
+      if(r.has_file){
+        var b=el('button','sec','افتح الملف'); b.style.marginTop='8px';
+        var holder=el('div');
+        b.onclick=function(){
+          b.disabled=true; b.textContent='بيفتح…';
+          call('noteGet',{id:r.id}).then(function(f){
+            b.style.display='none';
+            if(String(f.mime).indexOf('image')===0){
+              var im=document.createElement('img'); im.src='data:'+f.mime+';base64,'+f.data;
+              im.style.maxWidth='100%'; im.style.borderRadius='8px'; im.style.marginTop='8px'; holder.appendChild(im);
+            } else {
+              var au=document.createElement('audio'); au.controls=true; au.src='data:'+f.mime+';base64,'+f.data;
+              au.style.width='100%'; au.style.marginTop='8px'; holder.appendChild(au);
+            }
+          }).catch(function(e){ b.disabled=false; b.textContent='افتح الملف'; holder.appendChild(el('div','muted',e.message)); });
+        };
+        item.appendChild(b); item.appendChild(holder);
+      }
+      box.appendChild(item);
+    });
+  }).catch(function(e){ box.innerHTML=''; box.appendChild(el('div','muted',e.message)); });
+}
+
 function renderAdmin(){
   var v=$('view');
   var card=el('div','card');
