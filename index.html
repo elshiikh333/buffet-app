@@ -391,6 +391,7 @@ function codeLookup(codeI, nameI, note, cb){
   return run;
 }
 
+function nextMonthStr(){ var d=new Date(); var y=d.getFullYear(), m=d.getMonth()+2; if(m>12){m-=12;y++;} return y+'-'+(m<10?'0':'')+m; }
 function kindLabel(k){ return k==='transfer'?'نقل من بوفيه لبوفيه':(k==='new'?'إضافة موظف جديد':(k==='regrade'?'تعديل فئة البون':'—')); }
 function kindDetail(r){
   if(r.kind==='regrade') return 'الفئة: '+(r.old_denom!==''&&r.old_denom!==undefined?money(r.old_denom):'غير معروفة')+' ← '+money(r.denom);
@@ -427,6 +428,7 @@ function renderRegister(){
   var curNote=el('p','muted',''); var denomLbl=null; var lastR=null;
   function refreshKind(){
     var k=kindSel.value, msg='';
+    if(k==='regrade'||k==='transfer'){ if(monthI.value<nextMonthStr()) monthI.value=nextMonthStr(); monthI.min=nextMonthStr(); } else { monthI.min=''; if(monthI.value>=nextMonthStr()) monthI.value=monthNow(); }
     if(denomLbl) denomLbl.textContent = k==='regrade' ? 'الفئة الجديدة *' : 'فئة البون';
     if(k==='regrade' || k==='transfer'){
       if(!String(codeI.value||'').trim()) msg='اكتب رقم القيد وهيظهر الوضع الحالي.';
@@ -434,6 +436,7 @@ function renderRegister(){
         msg = k==='regrade' ? ('الفئة الحالية: '+money(lastR.cur_denom)+' — بوفيه '+lastR.cur_buffet) : ('البوفيه الحالي: '+lastR.cur_buffet+' — الفئة '+money(lastR.cur_denom));
       } else if(lastR) msg='مفيش بون مسجل ليه قبل كده — النظام مش هيعرف الفئة/البوفيه القديم.';
     }
+    if(k==='regrade'||k==='transfer') msg=(msg?msg+' — ':'')+'التعديل بيسري من الشهر التالي.';
     curNote.textContent=msg;
   }
   kindSel.onchange=refreshKind;
