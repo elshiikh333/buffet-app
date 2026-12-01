@@ -369,7 +369,7 @@ function codeLookup(codeI, nameI, note){
   }
   function run(){
     var c=String(codeI.value||'').trim();
-    if(!c){ nameI.readOnly=false; last=''; setNote(''); return; }
+    if(!c){ if(nameI.readOnly){ nameI.value=''; } nameI.readOnly=false; last=''; setNote(''); return; }
     if(c===last) return;
     last=c; setNote('بيتحقق من كشف الموظفين...','');
     call('lookupCode',{code:c}).then(function(r){
@@ -378,6 +378,7 @@ function codeLookup(codeI, nameI, note){
         nameI.value = r.name || ''; nameI.readOnly = true;
         setNote('من كشف الموظفين: '+(r.name||'')+(r.job?' — '+r.job:'')+(r.dept?' — '+r.dept:''),'ok');
       } else {
+        if(nameI.readOnly){ nameI.value=''; }
         nameI.readOnly = false;
         if(!(r && r.masterCount)) setNote('كشف الموظفين فاضي — اكتب الاسم بنفسك.','err');
         else setNote('رقم القيد '+c+' مش في كشف الموظفين. اتأكد من الرقم، ولو المستفيد مش موظف اكتب الاسم بنفسك.','err');
