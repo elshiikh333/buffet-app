@@ -143,7 +143,7 @@ function money(p){ return (p/100).toLocaleString('ar-EG') + ' ج.م'; }
 function monthNow(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
 
 var API_BASE = 'https://script.google.com/macros/s/AKfycbzkvrUySIJtiLNUpVA2eAfAGaptddMwh3bwQfP6zRHC6BSsDABbKB6EoO8VFp-P-lVf/exec';
-var READ_FNS = { bootstrap:1, snapshot:1, listRegister:1, listHospitality:1, listTraining:1, settlement:1, reviewList:1, listUsers:1, noteList:1, noteGet:1 };
+var READ_FNS = { bootstrap:1, snapshot:1, listRegister:1, listHospitality:1, listTraining:1, settlement:1, reviewList:1, listUsers:1, noteList:1, noteGet:1, lookupCode:1 };
 /* كتابات صغيرة تروح بـ GET في تنفيذ واحد بدل POST + polling */
 var WRITE_GET = { login:1, firstSetup:1, changePassword:1, addPerson:1, decide:1, addHospitality:1, signHospitality:1, addTraining:1, signTraining:1, createAccount:1, setActive:1, resetPassword:1, saveBuffet:1, reviewFix:1 };
 var MEM = {};
@@ -361,6 +361,34 @@ function denomOptions(selected){
   return sel;
 }
 
+function codeLookup(codeI, nameI, note){
+  var last='';
+  function setNote(txt, kind){
+    note.textContent = txt || '';
+    note.style.color = kind==='ok' ? '#0f6b52' : (kind==='err' ? '#b3261e' : '');
+  }
+  function run(){
+    var c=String(codeI.value||'').trim();
+    if(!c){ nameI.readOnly=false; last=''; setNote(''); return; }
+    if(c===last) return;
+    last=c; setNote('بيتحقق من كشف الموظفين...','');
+    call('lookupCode',{code:c}).then(function(r){
+      if(String(codeI.value||'').trim()!==c) return;
+      if(r && r.found){
+        nameI.value = r.name || ''; nameI.readOnly = true;
+        setNote('من كشف الموظفين: '+(r.name||'')+(r.job?' — '+r.job:'')+(r.dept?' — '+r.dept:''),'ok');
+      } else {
+        nameI.readOnly = false;
+        if(!(r && r.masterCount)) setNote('كشف الموظفين فاضي — اكتب الاسم بنفسك.','err');
+        else setNote('رقم القيد '+c+' مش في كشف الموظفين. اتأكد من الرقم، ولو المستفيد مش موظف اكتب الاسم بنفسك.','err');
+      }
+    }).catch(function(e){ setNote(e.message,'err'); });
+  }
+  codeI.addEventListener('change', run);
+  codeI.addEventListener('blur', run);
+  return run;
+}
+
 function renderRegister(){
   var v=$('view');
   var card=el('div','card');
@@ -370,6 +398,7 @@ function renderRegister(){
   if(isSupervisor()){ card.appendChild(el('p','muted','مشرف البوفيهات بيشوف الطلبات ويتابعها ويكتب ملاحظاته — التسجيل والاعتماد مش من صلاحيته.')); v.appendChild(card); var t0=el('div'); t0.id='reg_table'; card.appendChild(t0); loadRegister(t0); return; }
   var nameI=el('input'); nameI.placeholder='الاسم زي كشف الصرف'; nameI.id='f_name';
   var codeI=el('input'); codeI.placeholder='مثال: 1692'; codeI.dir='ltr'; codeI.inputMode='numeric'; codeI.id='f_code';
+  var codeNote=el('p','muted',''); codeNote.id='f_code_note';
   var monthI=el('input'); monthI.type='month'; monthI.value=monthNow(); monthI.id='f_month';
   var noteI=el('input'); noteI.placeholder='اختياري'; noteI.id='f_note';
   var buffetSel=null;
@@ -383,7 +412,7 @@ function renderRegister(){
 
   var l1=el('label',null,'اسم الموظف'); var l2=el('label',null,'رقم القيد'); var l3=el('label',null,'فئة البون'); var l4=el('label',null,'بداية الاستحقاق'); var l5=el('label',null,'ملاحظات');
   form.appendChild(l1); form.appendChild(nameI);
-  form.appendChild(l2); form.appendChild(codeI);
+  form.appendChild(l2); form.appendChild(codeI); form.appendChild(codeNote); codeLookup(codeI,nameI,codeNote);
   if(buffetSel){ form.appendChild(el('label',null,'البوفيه')); form.appendChild(buffetSel); }
   form.appendChild(l3); form.appendChild(denomSel); form.appendChild(freeI);
   form.appendChild(l4); form.appendChild(monthI);
@@ -534,7 +563,8 @@ function renderHosp(){
     state.buffets.forEach(function(b){ var o=el('option',null,b.name); o.value=b.id; buffetSel.appendChild(o); });
   }
   card.appendChild(el('label',null,'اسم المستفيد')); card.appendChild(nameI);
-  card.appendChild(el('label',null,'رقم القيد')); card.appendChild(codeI);
+  var codeNote=el('p','muted','');
+  card.appendChild(el('label',null,'رقم القيد')); card.appendChild(codeI); card.appendChild(codeNote); codeLookup(codeI,nameI,codeNote);
   card.appendChild(el('label',null,'المبلغ بالجنيه')); card.appendChild(amtI);
   if(buffetSel){ card.appendChild(el('label',null,'البوفيه')); card.appendChild(buffetSel); }
   card.appendChild(el('label',null,'التاريخ')); card.appendChild(dateI);
@@ -588,7 +618,7 @@ function renderTraining(){
   if(isSupervisor()){ var l1=el('div'); card.appendChild(l1); v.appendChild(card);
     callCached('listTraining',{month:''}).then(function(rows){ renderVoucherList(l1, rows, 'مفيش بونات تدريب.', 'signTraining', 'training'); }).catch(function(e){ l1.appendChild(el('p','muted',e.message)); }); return; }
   var nameI=el('input'); nameI.placeholder='اسم المستفيد';
-  var codeI=el('input'); codeI.placeholder='رقم القيد (اختياري)'; codeI.dir='ltr';
+  var codeI=el('input'); codeI.placeholder='رقم القيد'; codeI.dir='ltr';
   var amtI=el('input'); amtI.type='number'; amtI.placeholder='المبلغ بالجنيه'; amtI.dir='ltr'; amtI.min='1';
   var dateI=el('input'); dateI.type='date'; var d=new Date(); dateI.value=d.toISOString().slice(0,10);
   var noteI=el('input'); noteI.placeholder='نوع التدريب / الجهة (اختياري)';
@@ -598,13 +628,15 @@ function renderTraining(){
     state.buffets.forEach(function(b){ var o=el('option',null,b.name); o.value=b.id; buffetSel.appendChild(o); });
   }
   card.appendChild(el('label',null,'اسم المستفيد')); card.appendChild(nameI);
-  card.appendChild(el('label',null,'رقم القيد')); card.appendChild(codeI);
+  var codeNote=el('p','muted','');
+  card.appendChild(el('label',null,'رقم القيد *')); card.appendChild(codeI); card.appendChild(codeNote); codeLookup(codeI,nameI,codeNote);
   card.appendChild(el('label',null,'المبلغ بالجنيه')); card.appendChild(amtI);
   if(buffetSel){ card.appendChild(el('label',null,'البوفيه')); card.appendChild(buffetSel); }
   card.appendChild(el('label',null,'التاريخ')); card.appendChild(dateI);
   card.appendChild(el('label',null,'ملاحظات')); card.appendChild(noteI);
   var add=el('button',null,'سجّل بون التدريب'); add.style.marginTop='14px';
   add.onclick=function(){
+    if(!String(codeI.value||'').trim()){ alertBox('رقم القيد مطلوب.','err'); return; }
     add.disabled=true;
     call('addTraining',{ beneficiary_name:nameI.value, beneficiary_code:codeI.value,
       amount:Math.round(Number(amtI.value||0)*100), date:dateI.value, note:noteI.value,
