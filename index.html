@@ -58,7 +58,7 @@
   .muted{color:var(--ink2);font-size:13px}
   .pw{font-family:ui-monospace,Consolas,monospace;font-size:20px;letter-spacing:1px;background:#f2f6f5;border:1px dashed var(--teal);padding:10px;border-radius:8px;text-align:center;direction:ltr}
   .hide{display:none}
-  @media (max-width:560px){th:nth-child(3),td:nth-child(3){display:none}}
+  @media (max-width:560px){table:not(.reg) th:nth-child(3),table:not(.reg) td:nth-child(3){display:none}}
 
 @media print{
   #tabs, .tabs, .who, nav, button, input, select, textarea, #alert, #rbanner { display:none !important; }
@@ -467,7 +467,7 @@ function loadRegister(target){
   callCached('listRegister', { month:'' }).then(function(data){
     target.innerHTML='';
     if(!data.rows.length){ target.appendChild(el('p','muted','مفيش سجلات لسه.')); return; }
-    var t=el('table');
+    var t=el('table','reg');
     var thead=el('thead'); var hr=el('tr');
     ['الاسم','القيد','الفئة','من شهر','الحالة','البوفيه','ملاحظة'].forEach(function(h){ hr.appendChild(el('th',null,h)); });
     thead.appendChild(hr); t.appendChild(thead);
