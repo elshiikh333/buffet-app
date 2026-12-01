@@ -323,7 +323,7 @@ function firstTab(){
 }
 function buildTabs(){
   var tabs=[];
-  if(state.user.role==='buffet') tabs.push(['register','سجلي']);
+  if(state.user.role==='buffet') tabs.push(['register','بونات الموظفين']);
   else tabs.push(['pending','طلبات الاعتماد'],['register','كل السجلات']);
   if(state.reviewCount && !isSupervisor()) tabs.push(['review','المراجعة ('+state.reviewCount+')']);
   tabs.push(['hosp','بون الضيافة']);
@@ -361,7 +361,7 @@ function denomOptions(selected){
   return sel;
 }
 
-function codeLookup(codeI, nameI, note){
+function codeLookup(codeI, nameI, note, cb){
   var last='';
   function setNote(txt, kind){
     note.textContent = txt || '';
@@ -369,11 +369,12 @@ function codeLookup(codeI, nameI, note){
   }
   function run(){
     var c=String(codeI.value||'').trim();
-    if(!c){ if(nameI.readOnly){ nameI.value=''; } nameI.readOnly=false; last=''; setNote(''); return; }
+    if(!c){ if(nameI.readOnly){ nameI.value=''; } nameI.readOnly=false; last=''; setNote(''); if(cb) cb(null); return; }
     if(c===last) return;
     last=c; setNote('بيتحقق من كشف الموظفين...','');
     call('lookupCode',{code:c}).then(function(r){
       if(String(codeI.value||'').trim()!==c) return;
+      if(cb) cb(r);
       if(r && r.found){
         nameI.value = r.name || ''; nameI.readOnly = true;
         setNote('من كشف الموظفين: '+(r.name||'')+(r.job?' — '+r.job:'')+(r.dept?' — '+r.dept:''),'ok');
@@ -390,10 +391,17 @@ function codeLookup(codeI, nameI, note){
   return run;
 }
 
+function kindLabel(k){ return k==='transfer'?'نقل من بوفيه لبوفيه':(k==='new'?'إضافة موظف جديد':(k==='regrade'?'تعديل فئة البون':'—')); }
+function kindDetail(r){
+  if(r.kind==='regrade') return 'الفئة: '+(r.old_denom!==''&&r.old_denom!==undefined?money(r.old_denom):'غير معروفة')+' ← '+money(r.denom);
+  if(r.kind==='transfer') return 'من بوفيه: '+(r.old_buffet||'غير معروف')+' ← '+r.buffet;
+  return '';
+}
+
 function renderRegister(){
   var v=$('view');
   var card=el('div','card');
-  card.appendChild(el('h2', null, state.user.role==='buffet' ? 'سجل بوفيهي' : 'كل السجلات'));
+  card.appendChild(el('h2', null, state.user.role==='buffet' ? 'بونات الموظفين' : 'كل السجلات'));
 
   var form=el('div');
   if(isSupervisor()){ card.appendChild(el('p','muted','مشرف البوفيهات بيشوف الطلبات ويتابعها ويكتب ملاحظاته — التسجيل والاعتماد مش من صلاحيته.')); v.appendChild(card); var t0=el('div'); t0.id='reg_table'; card.appendChild(t0); loadRegister(t0); return; }
@@ -402,6 +410,8 @@ function renderRegister(){
   var codeNote=el('p','muted',''); codeNote.id='f_code_note';
   var monthI=el('input'); monthI.type='month'; monthI.value=monthNow(); monthI.id='f_month';
   var noteI=el('input'); noteI.placeholder='اختياري'; noteI.id='f_note';
+  var kindSel=el('select'); kindSel.id='f_kind';
+  [['','اختار نوع الطلب...'],['new','إضافة موظف جديد'],['transfer','نقل من بوفيه لبوفيه'],['regrade','تعديل فئة البون']].forEach(function(o){ var op=el('option',null,o[1]); op.value=o[0]; kindSel.appendChild(op); });
   var buffetSel=null;
   if(state.user.role!=='buffet'){
     buffetSel=el('select'); buffetSel.id='f_buffet';
@@ -412,19 +422,34 @@ function renderRegister(){
   denomSel.onchange=function(){ freeI.classList.toggle('hide', denomSel.value!=='other'); };
 
   var l1=el('label',null,'اسم الموظف'); var l2=el('label',null,'رقم القيد *'); var l3=el('label',null,'فئة البون'); var l4=el('label',null,'بداية الاستحقاق'); var l5=el('label',null,'ملاحظات');
+  form.appendChild(el('label',null,'نوع الطلب *')); form.appendChild(kindSel);
   form.appendChild(l1); form.appendChild(nameI);
-  form.appendChild(l2); form.appendChild(codeI); form.appendChild(codeNote); codeLookup(codeI,nameI,codeNote);
+  var curNote=el('p','muted',''); var denomLbl=null; var lastR=null;
+  function refreshKind(){
+    var k=kindSel.value, msg='';
+    if(denomLbl) denomLbl.textContent = k==='regrade' ? 'الفئة الجديدة *' : 'فئة البون';
+    if(k==='regrade' || k==='transfer'){
+      if(!String(codeI.value||'').trim()) msg='اكتب رقم القيد وهيظهر الوضع الحالي.';
+      else if(lastR && lastR.cur_buffet){
+        msg = k==='regrade' ? ('الفئة الحالية: '+money(lastR.cur_denom)+' — بوفيه '+lastR.cur_buffet) : ('البوفيه الحالي: '+lastR.cur_buffet+' — الفئة '+money(lastR.cur_denom));
+      } else if(lastR) msg='مفيش بون مسجل ليه قبل كده — النظام مش هيعرف الفئة/البوفيه القديم.';
+    }
+    curNote.textContent=msg;
+  }
+  kindSel.onchange=refreshKind;
+  form.appendChild(l2); form.appendChild(codeI); form.appendChild(codeNote); form.appendChild(curNote); codeLookup(codeI,nameI,codeNote,function(r){ lastR=r; refreshKind(); });
   if(buffetSel){ form.appendChild(el('label',null,'البوفيه')); form.appendChild(buffetSel); }
-  form.appendChild(l3); form.appendChild(denomSel); form.appendChild(freeI);
+  denomLbl=l3; form.appendChild(l3); form.appendChild(denomSel); form.appendChild(freeI);
   form.appendChild(l4); form.appendChild(monthI);
   form.appendChild(l5); form.appendChild(noteI);
   var addBtn=el('button',null,'أضف الطلب'); addBtn.style.marginTop='14px';
   addBtn.onclick=function(){
+    if(!kindSel.value){ alertBox('اختار نوع الطلب.','err'); return; }
     if(!String(codeI.value||'').trim()){ alertBox('رقم القيد مطلوب.','err'); return; }
     var denom = denomSel.value==='other' ? Math.round(Number(freeI.value||0)*100) : Number(denomSel.value)*100;
     addBtn.disabled=true;
     call('addPerson', {
-      name:nameI.value, code:codeI.value, denom:denom, month_from:monthI.value, note:noteI.value,
+      kind:kindSel.value, name:nameI.value, code:codeI.value, denom:denom, month_from:monthI.value, note:noteI.value,
       buffet_id: buffetSel ? buffetSel.value : ''
     }).then(function(){
       alertBox('اتسجل الطلب وبانتظار موافقة المعتمد.','ok'); renderRegister();
@@ -444,13 +469,14 @@ function loadRegister(target){
     if(!data.rows.length){ target.appendChild(el('p','muted','مفيش سجلات لسه.')); return; }
     var t=el('table');
     var thead=el('thead'); var hr=el('tr');
-    ['الاسم','القيد','الفئة','من شهر','الحالة','البوفيه','ملاحظة'].forEach(function(h){ hr.appendChild(el('th',null,h)); });
+    ['الاسم','القيد','النوع','الفئة','من شهر','الحالة','البوفيه','ملاحظة'].forEach(function(h){ hr.appendChild(el('th',null,h)); });
     thead.appendChild(hr); t.appendChild(thead);
     var tb=el('tbody');
     data.rows.slice().reverse().forEach(function(r){
       var tr=el('tr');
       tr.appendChild(el('td',null,r.name));
       tr.appendChild(el('td',null,r.code));
+      tr.appendChild(el('td',null,kindLabel(r.kind)+(kindDetail(r)?' — '+kindDetail(r):'')));
       tr.appendChild(el('td',null,money(r.denom)));
       tr.appendChild(el('td',null,r.month_from));
       var st=el('td'); var p=el('span','pill '+(r.status==='approved'?'ok':r.status==='pending'?'wait':'no'),
@@ -476,6 +502,7 @@ function renderPending(){
     rows.forEach(function(r){
       var row=el('div','card'); row.style.margin='10px 0';
       row.appendChild(el('strong',null,r.name+' — قيد '+r.code));
+      row.appendChild(el('div','muted','نوع الطلب: '+kindLabel(r.kind)+(kindDetail(r)?' — '+kindDetail(r):'')));
       row.appendChild(el('div','muted', money(r.denom)+' · من '+r.month_from+' · '+r.buffet+' · قدّمه '+r.submitted_by));
       if(r.flag==='review'){
         var rsn=el('p'); rsn.style.color='#a3302f'; rsn.style.margin='8px 0';
@@ -519,6 +546,7 @@ function renderReview(){
     d.rows.forEach(function(r){
       var row=el('div','card'); row.style.margin='10px 0';
       row.appendChild(el('strong',null,r.name+' — قيد '+r.code));
+      row.appendChild(el('div','muted','نوع الطلب: '+kindLabel(r.kind)+(kindDetail(r)?' — '+kindDetail(r):'')));
       row.appendChild(el('div','muted',money(r.denom)+' · من '+r.month_from+' · '+r.buffet+' · '+(r.status==='approved'?'معتمد':r.status==='pending'?'بانتظار':'مرفوض')));
       var rsn=el('p'); rsn.style.color='#a3302f'; rsn.style.margin='8px 0'; rsn.textContent='السبب: '+r.reason; row.appendChild(rsn);
       if(r.master_name){ row.appendChild(el('p','muted','الكشف بيقول: '+r.master_name+(r.master_job?' — '+r.master_job:'')+(r.master_dept?' — '+r.master_dept:''))); }
