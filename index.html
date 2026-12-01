@@ -411,7 +411,7 @@ function renderRegister(){
   var freeI=el('input'); freeI.type='number'; freeI.min='50'; freeI.max=state.config.free_denom_max||'5000'; freeI.step='5'; freeI.placeholder='المبلغ بالجنيه'; freeI.id='f_free'; freeI.classList.add('hide');
   denomSel.onchange=function(){ freeI.classList.toggle('hide', denomSel.value!=='other'); };
 
-  var l1=el('label',null,'اسم الموظف'); var l2=el('label',null,'رقم القيد'); var l3=el('label',null,'فئة البون'); var l4=el('label',null,'بداية الاستحقاق'); var l5=el('label',null,'ملاحظات');
+  var l1=el('label',null,'اسم الموظف'); var l2=el('label',null,'رقم القيد *'); var l3=el('label',null,'فئة البون'); var l4=el('label',null,'بداية الاستحقاق'); var l5=el('label',null,'ملاحظات');
   form.appendChild(l1); form.appendChild(nameI);
   form.appendChild(l2); form.appendChild(codeI); form.appendChild(codeNote); codeLookup(codeI,nameI,codeNote);
   if(buffetSel){ form.appendChild(el('label',null,'البوفيه')); form.appendChild(buffetSel); }
@@ -420,6 +420,7 @@ function renderRegister(){
   form.appendChild(l5); form.appendChild(noteI);
   var addBtn=el('button',null,'أضف الطلب'); addBtn.style.marginTop='14px';
   addBtn.onclick=function(){
+    if(!String(codeI.value||'').trim()){ alertBox('رقم القيد مطلوب.','err'); return; }
     var denom = denomSel.value==='other' ? Math.round(Number(freeI.value||0)*100) : Number(denomSel.value)*100;
     addBtn.disabled=true;
     call('addPerson', {
@@ -554,7 +555,7 @@ function renderHosp(){
   if(isSupervisor()){ card.appendChild(el('p','muted','مشرف البوفيهات بيشوف ويتابع بس.')); var l0=el('div'); card.appendChild(l0); v.appendChild(card);
     callCached('listHospitality',{month:''}).then(function(rows){ renderVoucherList(l0, rows, 'مفيش بونات ضيافة.', 'signHospitality', 'hosp'); }).catch(function(e){ l0.appendChild(el('p','muted',e.message)); }); return; }
   var nameI=el('input'); nameI.placeholder='اسم المستفيد';
-  var codeI=el('input'); codeI.placeholder='رقم القيد (اختياري)'; codeI.dir='ltr';
+  var codeI=el('input'); codeI.placeholder='رقم القيد'; codeI.dir='ltr';
   var amtI=el('input'); amtI.type='number'; amtI.placeholder='المبلغ بالجنيه'; amtI.dir='ltr'; amtI.min='1';
   var dateI=el('input'); dateI.type='date'; var d=new Date(); dateI.value=d.toISOString().slice(0,10);
   var noteI=el('input'); noteI.placeholder='السبب / الجهة (اختياري)';
@@ -565,13 +566,14 @@ function renderHosp(){
   }
   card.appendChild(el('label',null,'اسم المستفيد')); card.appendChild(nameI);
   var codeNote=el('p','muted','');
-  card.appendChild(el('label',null,'رقم القيد')); card.appendChild(codeI); card.appendChild(codeNote); codeLookup(codeI,nameI,codeNote);
+  card.appendChild(el('label',null,'رقم القيد *')); card.appendChild(codeI); card.appendChild(codeNote); codeLookup(codeI,nameI,codeNote);
   card.appendChild(el('label',null,'المبلغ بالجنيه')); card.appendChild(amtI);
   if(buffetSel){ card.appendChild(el('label',null,'البوفيه')); card.appendChild(buffetSel); }
   card.appendChild(el('label',null,'التاريخ')); card.appendChild(dateI);
   card.appendChild(el('label',null,'ملاحظات')); card.appendChild(noteI);
   var add=el('button',null,'سجّل بون الضيافة'); add.style.marginTop='14px';
   add.onclick=function(){
+    if(!String(codeI.value||'').trim()){ alertBox('رقم القيد مطلوب.','err'); return; }
     add.disabled=true;
     call('addHospitality',{ beneficiary_name:nameI.value, beneficiary_code:codeI.value,
       amount:Math.round(Number(amtI.value||0)*100), date:dateI.value, note:noteI.value,
