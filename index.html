@@ -469,14 +469,13 @@ function loadRegister(target){
     if(!data.rows.length){ target.appendChild(el('p','muted','مفيش سجلات لسه.')); return; }
     var t=el('table');
     var thead=el('thead'); var hr=el('tr');
-    ['الاسم','القيد','النوع','الفئة','من شهر','الحالة','البوفيه','ملاحظة'].forEach(function(h){ hr.appendChild(el('th',null,h)); });
+    ['الاسم','القيد','الفئة','من شهر','الحالة','البوفيه','ملاحظة'].forEach(function(h){ hr.appendChild(el('th',null,h)); });
     thead.appendChild(hr); t.appendChild(thead);
     var tb=el('tbody');
     data.rows.slice().reverse().forEach(function(r){
       var tr=el('tr');
-      tr.appendChild(el('td',null,r.name));
+      var ntd=el('td',null,r.name); var kd=el('div','muted',kindLabel(r.kind)+(kindDetail(r)?' — '+kindDetail(r):'')); kd.style.fontSize='12px'; ntd.appendChild(kd); tr.appendChild(ntd);
       tr.appendChild(el('td',null,r.code));
-      tr.appendChild(el('td',null,kindLabel(r.kind)+(kindDetail(r)?' — '+kindDetail(r):'')));
       tr.appendChild(el('td',null,money(r.denom)));
       tr.appendChild(el('td',null,r.month_from));
       var st=el('td'); var p=el('span','pill '+(r.status==='approved'?'ok':r.status==='pending'?'wait':'no'),
