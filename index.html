@@ -19,6 +19,16 @@
   header.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid var(--line)}
   header.top h1{font-size:20px;margin:0}
   .who{font-size:14px;color:var(--ink2)}
+  .hr{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:8px 2px;direction:rtl}
+  .co{min-width:0;text-align:right}
+  .co-name{font-size:14px;font-weight:800;line-height:1.4;color:var(--ink)}
+  .amoc{color:var(--teal)}
+  .co-sub{font-size:11.5px;color:var(--ink2);margin-top:2px}
+  .deptwrap{min-width:0;text-align:left}
+  .dept{font-size:11px;line-height:1.6;color:var(--ink2)}
+  .by{font-size:12px;color:var(--ink2);margin-top:4px}
+  .logo img{height:52px;width:auto;display:block}
+  @media (max-width:480px){.hr{grid-template-columns:auto 1fr;grid-template-areas:"logo co";gap:8px;padding:4px 2px;justify-items:stretch}.logo{grid-area:logo}.co{grid-area:co;text-align:right}.deptwrap{grid-column:1 / -1;text-align:right;margin-top:6px}.logo img{height:42px}}
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:16px 0}
   .card h2{font-size:17px;margin:0 0 12px}
   label{display:block;font-weight:600;margin:12px 0 6px;font-size:15px}
@@ -68,7 +78,17 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>لوحة البوفيهات — سجل المستحقين</h1>
+    <div class="hr">
+      <div class="co">
+        <div class="co-name">شركة الإسكندرية للزيوت المعدنية <b class="amoc" dir="ltr">AMOC</b></div>
+        <div class="co-sub">منظومة البوفيهات — قطاع الخدمات الإدارية والاجتماعية</div>
+      </div>
+      <div class="logo"><a href="https://www.amoceg.com/ar" target="_blank" rel="noopener noreferrer" aria-label="زيارة الموقع الرسمي لشركة أموك"><img src="https://www.amoceg.com/images/logo.png" alt="شعار شركة الإسكندرية للزيوت المعدنية AMOC"></a></div>
+      <div class="deptwrap">
+        <div class="dept">الإدارة العامة للخدمات الإدارية والعلاقات الحكومية</div>
+        <div class="by">إعداد: أحمد الشيخ</div>
+      </div>
+    </div>
     <div class="who" id="who"></div>
   </header>
 
@@ -123,9 +143,9 @@ function money(p){ return (p/100).toLocaleString('ar-EG') + ' ج.م'; }
 function monthNow(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
 
 var API_BASE = 'https://script.google.com/macros/s/AKfycbzkvrUySIJtiLNUpVA2eAfAGaptddMwh3bwQfP6zRHC6BSsDABbKB6EoO8VFp-P-lVf/exec';
-var READ_FNS = { bootstrap:1, snapshot:1, listRegister:1, listHospitality:1, settlement:1, reviewList:1, listUsers:1, noteList:1, noteGet:1 };
+var READ_FNS = { bootstrap:1, snapshot:1, listRegister:1, listHospitality:1, listTraining:1, settlement:1, reviewList:1, listUsers:1, noteList:1, noteGet:1 };
 /* كتابات صغيرة تروح بـ GET في تنفيذ واحد بدل POST + polling */
-var WRITE_GET = { login:1, firstSetup:1, changePassword:1, addPerson:1, decide:1, addHospitality:1, signHospitality:1, createAccount:1, setActive:1, resetPassword:1, saveBuffet:1, reviewFix:1 };
+var WRITE_GET = { login:1, firstSetup:1, changePassword:1, addPerson:1, decide:1, addHospitality:1, signHospitality:1, addTraining:1, signTraining:1, createAccount:1, setActive:1, resetPassword:1, saveBuffet:1, reviewFix:1 };
 var MEM = {};
 var MEM_TTL = 180000;
 
@@ -208,6 +228,7 @@ function primeFrom(res){
   if(!res) return;
   primeCache('listRegister',{month:''},res.register);
   primeCache('listHospitality',{month:''},res.hosp);
+  primeCache('listTraining',{month:''},res.training);
   primeCache('noteList',{month:monthNow()},res.notes);
   primeCache('settlement',{month:monthNow()},res.settle);
   primeCache('listUsers',{},res.users);
@@ -275,7 +296,7 @@ function enter(data){
   prefetch();
 }
 function prefetch(){
-  var jobs=[['listRegister',{month:''}],['listHospitality',{month:''}],['noteList',{month:monthNow()}]];
+  var jobs=[['listRegister',{month:''}],['listHospitality',{month:''}],['listTraining',{month:''}],['noteList',{month:monthNow()}]];
   if(state.user.role!=='buffet') jobs.push(['settlement',{month:monthNow()}]);
   if(state.user.role==='admin') jobs.push(['listUsers',{}]);
   if(state.reviewCount) jobs.push(['reviewList',{}]);
@@ -283,7 +304,7 @@ function prefetch(){
 }
 function reviewBanner(){
   var old=$('rbanner'); if(old && old.parentNode) old.parentNode.removeChild(old);
-  if(!state.reviewCount) return;
+  if(!state.reviewCount || isSupervisor()) return;
   var b=el('div','card'); b.id='rbanner';
   b.style.background='#fff5f5'; b.style.borderColor='#f1c2c2';
   b.appendChild(el('strong',null,'عندك '+state.reviewCount+' بند محتاج مراجعة'));
@@ -293,7 +314,9 @@ function reviewBanner(){
   b.appendChild(btn);
   var app=$('app'); app.insertBefore(b, app.firstChild);
 }
-function roleLabel(r){ return r==='admin' ? 'مدير النظام' : r==='approver' ? 'معتمد' : 'بوفيه'; }
+function roleLabel(r){ return r==='admin' ? 'مدير النظام' : r==='approver' ? 'معتمد' : r==='supervisor' ? 'مشرف البوفيهات' : 'بوفيه'; }
+function canApprove(){ return state.user && (state.user.role==='admin' || state.user.role==='approver'); }
+function isSupervisor(){ return state.user && state.user.role==='supervisor'; }
 function firstTab(){
   if(state.user.role==='buffet') return 'register';
   return 'pending';
@@ -302,8 +325,9 @@ function buildTabs(){
   var tabs=[];
   if(state.user.role==='buffet') tabs.push(['register','سجلي']);
   else tabs.push(['pending','طلبات الاعتماد'],['register','كل السجلات']);
-  if(state.reviewCount) tabs.push(['review','المراجعة ('+state.reviewCount+')']);
+  if(state.reviewCount && !isSupervisor()) tabs.push(['review','المراجعة ('+state.reviewCount+')']);
   tabs.push(['hosp','بون الضيافة']);
+  tabs.push(['training','بون تدريب']);
   if(state.user.role!=='buffet') tabs.push(['settle','المستخلص']);
   tabs.push(['notes','ملاحظات']);
   if(state.user.role==='admin') tabs.push(['admin','الحسابات']);
@@ -320,6 +344,7 @@ function openTab(name){
   if(name==='review') renderReview();
   if(name==='pending') renderPending();
   if(name==='hosp') renderHosp();
+  if(name==='training') renderTraining();
   if(name==='settle') renderSettle();
   if(name==='notes') renderNotes();
   if(name==='admin') renderAdmin();
@@ -342,6 +367,7 @@ function renderRegister(){
   card.appendChild(el('h2', null, state.user.role==='buffet' ? 'سجل بوفيهي' : 'كل السجلات'));
 
   var form=el('div');
+  if(isSupervisor()){ card.appendChild(el('p','muted','مشرف البوفيهات بيشوف الطلبات ويتابعها ويكتب ملاحظاته — التسجيل والاعتماد مش من صلاحيته.')); v.appendChild(card); var t0=el('div'); t0.id='reg_table'; card.appendChild(t0); loadRegister(t0); return; }
   var nameI=el('input'); nameI.placeholder='الاسم زي كشف الصرف'; nameI.id='f_name';
   var codeI=el('input'); codeI.placeholder='مثال: 1692'; codeI.dir='ltr'; codeI.inputMode='numeric'; codeI.id='f_code';
   var monthI=el('input'); monthI.type='month'; monthI.value=monthNow(); monthI.id='f_month';
@@ -424,8 +450,9 @@ function renderPending(){
         var rsn=el('p'); rsn.style.color='#a3302f'; rsn.style.margin='8px 0';
         rsn.textContent='عليه ملاحظة: '+r.flag_reason; row.appendChild(rsn);
       }
-      var noteI=el('input'); noteI.placeholder='ملاحظة (مطلوبة للتجاوز)';
-      row.appendChild(noteI);
+      var noteI=canApprove()?el('input'):null;
+      if(noteI){ noteI.placeholder='ملاحظة (مطلوبة للتجاوز)'; row.appendChild(noteI); }
+      if(!canApprove()){ box.appendChild(row); return; }
       var btns=el('div','row'); btns.style.marginTop='10px';
       var ok=el('button',null,'اعتماد'); var no=el('button','sec','رفض');
       if(r.flag==='review'){
@@ -494,6 +521,8 @@ function renderHosp(){
   var v=$('view'); var card=el('div','card');
   card.appendChild(el('h2',null,'بون الضيافة'));
   card.appendChild(el('p','muted','بون مستقل عن بون الموظف، قيمته متغيرة، وبيوقّعه مدير عام مساعد أو مدير عام أو مساعد رئيس الشركة.'));
+  if(isSupervisor()){ card.appendChild(el('p','muted','مشرف البوفيهات بيشوف ويتابع بس.')); var l0=el('div'); card.appendChild(l0); v.appendChild(card);
+    callCached('listHospitality',{month:''}).then(function(rows){ renderVoucherList(l0, rows, 'مفيش بونات ضيافة.', 'signHospitality', 'hosp'); }).catch(function(e){ l0.appendChild(el('p','muted',e.message)); }); return; }
   var nameI=el('input'); nameI.placeholder='اسم المستفيد';
   var codeI=el('input'); codeI.placeholder='رقم القيد (اختياري)'; codeI.dir='ltr';
   var amtI=el('input'); amtI.type='number'; amtI.placeholder='المبلغ بالجنيه'; amtI.dir='ltr'; amtI.min='1';
@@ -537,7 +566,7 @@ function renderHosp(){
       var st=el('td'); st.appendChild(el('span','pill '+(r.status==='signed'?'ok':r.status==='pending'?'wait':'no'),
         r.status==='signed'?'موقّع':r.status==='pending'?'بانتظار':'مرفوض')); tr.appendChild(st);
       var act=el('td');
-      if(r.status==='pending' && state.user.role!=='buffet'){
+      if(r.status==='pending' && canApprove()){
         var b=el('button',null,'توقيع');
         b.onclick=function(){ b.disabled=true; call('signHospitality',{id:r.id,decision:'approve'})
           .then(function(){ alertBox('تم التوقيع.','ok'); openTab('hosp'); })
@@ -552,6 +581,97 @@ function renderHosp(){
 }
 
 /* ---------- المستخلص ---------- */
+function renderTraining(){
+  var v=$('view'); var card=el('div','card');
+  card.appendChild(el('h2',null,'بون التدريب'));
+  card.appendChild(el('p','muted','بون مستقل عن بون الموظف، بيتسجل باسم المستفيد وبيتوقّعه المعتمد.'));
+  if(isSupervisor()){ var l1=el('div'); card.appendChild(l1); v.appendChild(card);
+    callCached('listTraining',{month:''}).then(function(rows){ renderVoucherList(l1, rows, 'مفيش بونات تدريب.', 'signTraining', 'training'); }).catch(function(e){ l1.appendChild(el('p','muted',e.message)); }); return; }
+  var nameI=el('input'); nameI.placeholder='اسم المستفيد';
+  var codeI=el('input'); codeI.placeholder='رقم القيد (اختياري)'; codeI.dir='ltr';
+  var amtI=el('input'); amtI.type='number'; amtI.placeholder='المبلغ بالجنيه'; amtI.dir='ltr'; amtI.min='1';
+  var dateI=el('input'); dateI.type='date'; var d=new Date(); dateI.value=d.toISOString().slice(0,10);
+  var noteI=el('input'); noteI.placeholder='نوع التدريب / الجهة (اختياري)';
+  var buffetSel=null;
+  if(state.user.role!=='buffet'){
+    buffetSel=el('select');
+    state.buffets.forEach(function(b){ var o=el('option',null,b.name); o.value=b.id; buffetSel.appendChild(o); });
+  }
+  card.appendChild(el('label',null,'اسم المستفيد')); card.appendChild(nameI);
+  card.appendChild(el('label',null,'رقم القيد')); card.appendChild(codeI);
+  card.appendChild(el('label',null,'المبلغ بالجنيه')); card.appendChild(amtI);
+  if(buffetSel){ card.appendChild(el('label',null,'البوفيه')); card.appendChild(buffetSel); }
+  card.appendChild(el('label',null,'التاريخ')); card.appendChild(dateI);
+  card.appendChild(el('label',null,'ملاحظات')); card.appendChild(noteI);
+  var add=el('button',null,'سجّل بون التدريب'); add.style.marginTop='14px';
+  add.onclick=function(){
+    add.disabled=true;
+    call('addTraining',{ beneficiary_name:nameI.value, beneficiary_code:codeI.value,
+      amount:Math.round(Number(amtI.value||0)*100), date:dateI.value, note:noteI.value,
+      buffet_id: buffetSel? buffetSel.value : '' })
+      .then(function(){ alertBox('اتسجل بون التدريب وبانتظار التوقيع.','ok'); openTab('training'); })
+      .catch(function(e){ alertBox(e.message,'err'); add.disabled=false; });
+  };
+  card.appendChild(add);
+  var list=el('div'); card.appendChild(list); v.appendChild(card);
+
+  callCached('listTraining',{month:''}).then(function(rows){
+    if(!rows.length){ list.appendChild(el('p','muted','مفيش بونات تدريب.')); return; }
+    var t=el('table'); var thead=el('thead'); var hr=el('tr');
+    ['المستفيد','المبلغ','التاريخ','البوفيه','الحالة',''].forEach(function(h){ hr.appendChild(el('th',null,h)); });
+    thead.appendChild(hr); t.appendChild(thead);
+    var tb=el('tbody');
+    rows.slice().reverse().forEach(function(r){
+      var tr=el('tr');
+      tr.appendChild(el('td',null,r.beneficiary_name));
+      tr.appendChild(el('td',null,money(r.amount)));
+      tr.appendChild(el('td',null,r.date));
+      tr.appendChild(el('td',null,r.buffet));
+      var st=el('td'); st.appendChild(el('span','pill '+(r.status==='signed'?'ok':r.status==='pending'?'wait':'no'),
+        r.status==='signed'?'موقّع':r.status==='pending'?'بانتظار':'مرفوض')); tr.appendChild(st);
+      var act=el('td');
+      if(r.status==='pending' && canApprove()){
+        var b=el('button',null,'توقيع');
+        b.onclick=function(){ b.disabled=true; call('signTraining',{id:r.id,decision:'approve'})
+          .then(function(){ alertBox('تم التوقيع.','ok'); openTab('training'); })
+          .catch(function(e){ alertBox(e.message,'err'); b.disabled=false; }); };
+        act.appendChild(b);
+      }
+      tr.appendChild(act);
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); list.appendChild(t);
+  }).catch(function(e){ list.appendChild(el('p','muted',e.message)); });
+}
+
+function renderVoucherList(box, rows, emptyMsg, signFn, tabName){
+  if(!rows.length){ box.appendChild(el('p','muted',emptyMsg)); return; }
+  var t=el('table'); var thead=el('thead'); var hr=el('tr');
+  ['المستفيد','المبلغ','التاريخ','البوفيه','الحالة',''].forEach(function(h){ hr.appendChild(el('th',null,h)); });
+  thead.appendChild(hr); t.appendChild(thead);
+  var tb=el('tbody');
+  rows.slice().reverse().forEach(function(r){
+    var tr=el('tr');
+    tr.appendChild(el('td',null,r.beneficiary_name));
+    tr.appendChild(el('td',null,money(r.amount)));
+    tr.appendChild(el('td',null,r.date));
+    tr.appendChild(el('td',null,r.buffet));
+    var st=el('td'); st.appendChild(el('span','pill '+(r.status==='signed'?'ok':r.status==='pending'?'wait':'no'),
+      r.status==='signed'?'موقّع':r.status==='pending'?'بانتظار':'مرفوض')); tr.appendChild(st);
+    var act=el('td');
+    if(r.status==='pending' && canApprove()){
+      var b=el('button',null,'توقيع');
+      b.onclick=function(){ b.disabled=true; call(signFn,{id:r.id,decision:'approve'})
+        .then(function(){ alertBox('تم التوقيع.','ok'); openTab(tabName); })
+        .catch(function(e){ alertBox(e.message,'err'); b.disabled=false; }); };
+      act.appendChild(b);
+    }
+    tr.appendChild(act);
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); box.appendChild(t);
+}
+
 function renderSettle(){
   var v=$('view'); var card=el('div','card');
   card.appendChild(el('h2',null,'مستخلص الشهر'));
