@@ -141,6 +141,7 @@ function alertBox(msg, kind){
 }
 function money(p){ return (p/100).toLocaleString('ar-EG') + ' ج.م'; }
 function monthNow(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function fmtDT(s){ if(!s) return ''; var d=new Date(s); if(isNaN(d.getTime())) return ''; return d.toLocaleString('ar-EG',{day:'numeric',month:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}); }
 
 var API_BASE = 'https://script.google.com/macros/s/AKfycbzkvrUySIJtiLNUpVA2eAfAGaptddMwh3bwQfP6zRHC6BSsDABbKB6EoO8VFp-P-lVf/exec';
 var READ_FNS = { bootstrap:1, snapshot:1, listRegister:1, listHospitality:1, listTraining:1, settlement:1, reviewList:1, listUsers:1, noteList:1, noteGet:1, lookupCode:1 };
@@ -482,7 +483,9 @@ function loadRegister(target){
       tr.appendChild(el('td',null,money(r.denom)));
       tr.appendChild(el('td',null,r.month_from));
       var st=el('td'); var p=el('span','pill '+(r.status==='approved'?'ok':r.status==='pending'?'wait':'no'),
-        r.status==='approved'?'معتمد':r.status==='pending'?'بانتظار':'مرفوض'); st.appendChild(p); tr.appendChild(st);
+        r.status==='approved'?'معتمد':r.status==='pending'?'بانتظار':'مرفوض'); st.appendChild(p);
+      if((r.status==='approved'||r.status==='rejected') && r.decided_by_name){ var db=el('div','muted',(r.status==='approved'?'اعتمدها ':'رفضها ')+r.decided_by_name+(r.decided_at?' · '+fmtDT(r.decided_at):'')); db.style.fontSize='12px'; st.appendChild(db); }
+      tr.appendChild(st);
       tr.appendChild(el('td',null,r.buffet));
       var fl=el('td');
       if(r.flag==='review'){ var fp=el('span','pill no','عليه ملاحظة'); fl.appendChild(fp); }
@@ -505,7 +508,7 @@ function renderPending(){
       var row=el('div','card'); row.style.margin='10px 0';
       row.appendChild(el('strong',null,r.name+' — قيد '+r.code));
       row.appendChild(el('div','muted','نوع الطلب: '+kindLabel(r.kind)+(kindDetail(r)?' — '+kindDetail(r):'')));
-      row.appendChild(el('div','muted', money(r.denom)+' · من '+r.month_from+' · '+r.buffet+' · قدّمه '+r.submitted_by));
+      row.appendChild(el('div','muted', money(r.denom)+' · من '+r.month_from+' · '+r.buffet+' · قدّمه '+(r.submitted_by_name||r.submitted_by)));
       if(r.flag==='review'){
         var rsn=el('p'); rsn.style.color='#a3302f'; rsn.style.margin='8px 0';
         rsn.textContent='عليه ملاحظة: '+r.flag_reason; row.appendChild(rsn);
