@@ -129,7 +129,8 @@
 </div>
 
 <script>
-var state = { token: localStorage.getItem('buffet.token') || '', user: null, buffets: [], config: {}, categories: [], tab: '' };
+var TOKEN_KEY = 'buffet.launch.token';
+var state = { token: localStorage.getItem(TOKEN_KEY) || '', user: null, buffets: [], config: {}, categories: [], tab: '' };
 
 function $(id){ return document.getElementById(id); }
 function el(tag, cls, text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined&&text!==null) e.textContent=text; return e; }
@@ -236,7 +237,7 @@ function primeFrom(res){
   primeCache('reviewList',{},res.review);
 }
 /* لقطة محفوظة: تفتح الشاشة فورًا وبعدها تتحدّث في الخلفية */
-var SNAP_KEY = 'buffet.snap.v1';
+var SNAP_KEY = 'buffet.launch.snap.v1';
 function snapSave(res){ try{ localStorage.setItem(SNAP_KEY, JSON.stringify({t:Date.now(), d:res})); }catch(e){} }
 function snapLoad(){
   try{
@@ -273,8 +274,17 @@ function boot(){
     call('snapshot').then(function(res){
       if(!res || !res.bootstrap) return;
       primeFrom(res); snapSave(res);
+      var nb = res.bootstrap;
+      var userChanged = (!!nb.user !== !!state.user) || (nb.user && state.user && nb.user.username !== state.user.username);
+      if(nb.needsSetup || userChanged){ applyBoot(nb); return; }
       if(JSON.stringify(res) !== before && state.user) openTab(state.tab || firstTab());
-    }).catch(function(){});
+    }).catch(function(e){
+      if(e && /الجلسة انتهت/.test(e.message||'')){
+        state.token=''; localStorage.removeItem(TOKEN_KEY);
+        try{ localStorage.removeItem(SNAP_KEY); }catch(_){}
+        boot();
+      }
+    });
     return;
   }
   call(useSnap ? 'snapshot' : 'bootstrap').then(function(res){
@@ -283,7 +293,7 @@ function boot(){
     if(useSnap){ primeFrom(res); snapSave(res); }
     applyBoot(data);
   }).catch(function(e){
-    state.token=''; localStorage.removeItem('buffet.token'); show('login'); alertBox(e.message,'err');
+    state.token=''; localStorage.removeItem(TOKEN_KEY); show('login'); alertBox(e.message,'err');
   });
 }
 
@@ -1090,13 +1100,13 @@ function renderAdmin(){
 $('su_btn').onclick=function(){
   var b=this; b.disabled=true;
   call('firstSetup',{ username:$('su_user').value, name:$('su_name').value, password:$('su_pass').value })
-    .then(function(d){ state.token=d.token; localStorage.setItem('buffet.token',d.token); try{localStorage.removeItem('buffet.snap.v1');}catch(e){} boot(); })
+    .then(function(d){ state.token=d.token; localStorage.setItem(TOKEN_KEY,d.token); try{localStorage.removeItem(SNAP_KEY);}catch(e){} boot(); })
     .catch(function(e){ alertBox(e.message,'err'); b.disabled=false; });
 };
 $('li_btn').onclick=function(){
   var b=this; b.disabled=true;
   call('login',{ username:$('li_user').value, password:$('li_pass').value })
-    .then(function(d){ state.token=d.token; localStorage.setItem('buffet.token',d.token); try{localStorage.removeItem('buffet.snap.v1');}catch(e){} boot(); })
+    .then(function(d){ state.token=d.token; localStorage.setItem(TOKEN_KEY,d.token); try{localStorage.removeItem(SNAP_KEY);}catch(e){} boot(); })
     .catch(function(e){ alertBox(e.message,'err'); b.disabled=false; });
 };
 $('cp_btn').onclick=function(){
