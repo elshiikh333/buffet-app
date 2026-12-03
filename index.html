@@ -430,7 +430,7 @@ function renderRegister(){
   function refreshKind(){
     var k=kindSel.value, msg='';
     if(k==='regrade'||k==='transfer'){ if(monthI.value<nextMonthStr()) monthI.value=nextMonthStr(); monthI.min=nextMonthStr(); } else { monthI.min=''; if(monthI.value>=nextMonthStr()) monthI.value=monthNow(); }
-    if(denomLbl) denomLbl.textContent = k==='regrade' ? 'الفئة الجديدة *' : 'فئة البون';
+    if(denomLbl) denomLbl.textContent = k==='regrade' ? 'الفئة الجديدة *' : (k==='transfer' ? 'فئة البون (هتفضل زي الحالية لو ما غيرتهاش)' : 'فئة البون');
     if(k==='regrade' || k==='transfer'){
       if(!String(codeI.value||'').trim()) msg='اكتب رقم القيد وهيظهر الوضع الحالي.';
       else if(lastR && lastR.cur_buffet){
@@ -441,7 +441,8 @@ function renderRegister(){
     curNote.textContent=msg;
   }
   kindSel.onchange=refreshKind;
-  form.appendChild(l2); form.appendChild(codeI); form.appendChild(codeNote); form.appendChild(curNote); codeLookup(codeI,nameI,codeNote,function(r){ lastR=r; refreshKind(); });
+  form.appendChild(l2); form.appendChild(codeI); form.appendChild(codeNote); form.appendChild(curNote); codeLookup(codeI,nameI,codeNote,function(r){ lastR=r; refreshKind();
+    if(kindSel.value==='transfer' && r && r.cur_denom){ var cd=Number(r.cur_denom); if(state.categories.indexOf(cd)>=0){ denomSel.value=String(cd/100); freeI.classList.add('hide'); } else { denomSel.value='other'; freeI.classList.remove('hide'); freeI.value=cd/100; } } });
   if(buffetSel){ form.appendChild(el('label',null,'البوفيه')); form.appendChild(buffetSel); }
   denomLbl=l3; form.appendChild(l3); form.appendChild(denomSel); form.appendChild(freeI);
   form.appendChild(l4); form.appendChild(monthI);
