@@ -1109,17 +1109,14 @@ $('su_btn').onclick=function(){
 $('li_btn').onclick=function(){
   var b=this; b.disabled=true;
   var u=$('li_user').value, pw=$('li_pass').value;
-  var pre=call('startLogin',{ username:u }).catch(function(){ return null; });
-  var lg=(pw ? call('login',{ username:u, password:pw }).catch(function(e){ return { err:e.message }; })
-             : Promise.resolve({ err:'محتاج كلمة السر.' }));
-  Promise.all([pre,lg]).then(function(r){
-    var a=r[0], d=r[1];
-    if(a && a.mode==='activate'){
-      $('ac_user').textContent=a.username;
+  var req=pw ? call('login',{ username:u, password:pw }) : call('startLogin',{ username:u });
+  req.then(function(d){
+    if(d && d.mode==='activate'){
+      $('ac_user').textContent=d.username;
       $('ac_pass').value=''; $('ac_pass2').value='';
       show('activate'); alertBox('الحساب ده أول مرة. اختار كلمة السر بتاعتك.','ok'); b.disabled=false; return;
     }
-    if((a && a.mode==='expired') || (d && d.mode==='expired')){
+    if(d && d.mode==='expired'){
       alertBox('انتهت مدة التفعيل بتاعة الحساب ده. اطلب من المدير يفتحه من جديد.','err');
       b.disabled=false; return;
     }
@@ -1128,7 +1125,9 @@ $('li_btn').onclick=function(){
       try{localStorage.removeItem('buffet.snap.v1');}catch(e){}
       boot(); return;
     }
-    alertBox((d && d.err) || 'تعذّر الدخول. جرّب تاني.', 'err'); b.disabled=false;
+    alertBox('تعذّر الدخول. جرّب تاني.', 'err'); b.disabled=false;
+  }).catch(function(e){
+    alertBox(e.message || 'تعذّر الدخول. جرّب تاني.', 'err'); b.disabled=false;
   });
 };
 $('ac_btn').onclick=function(){
