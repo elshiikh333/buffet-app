@@ -1001,7 +1001,7 @@ function renderAdmin(){
       tr.appendChild(el('td',null,u.name));
       tr.appendChild(el('td',null,roleLabel(u.role)));
       tr.appendChild(el('td',null,u.buffet||'—'));
-      tr.appendChild(el('td',null, u.pending ? 'مستني تفعيل' : (u.active?'شغال':'موقوف')));
+      tr.appendChild(el('td',null, u.pending ? (u.expired ? 'مستني تفعيل — انتهت المدة' : 'مستني تفعيل') : (u.active?'شغال':'موقوف')));
       var act=el('td');
       var rp=el('button','sec','كلمة سر جديدة'); rp.style.fontSize='12px';
       rp.onclick=function(){ rp.disabled=true;
@@ -1118,6 +1118,10 @@ $('li_btn').onclick=function(){
       $('ac_user').textContent=a.username;
       $('ac_pass').value=''; $('ac_pass2').value='';
       show('activate'); alertBox('الحساب ده أول مرة. اختار كلمة السر بتاعتك.','ok'); b.disabled=false; return;
+    }
+    if((a && a.mode==='expired') || (d && d.mode==='expired')){
+      alertBox('انتهت مدة التفعيل بتاعة الحساب ده. اطلب من المدير يفتحه من جديد.','err');
+      b.disabled=false; return;
     }
     if(d && d.token){
       state.token=d.token; localStorage.setItem('buffet.token',d.token);
