@@ -1108,19 +1108,24 @@ $('su_btn').onclick=function(){
 };
 $('li_btn').onclick=function(){
   var b=this; b.disabled=true;
-  var u=$('li_user').value;
-  call('startLogin',{ username:u })
-    .then(function(d){
-      if(d && d.mode==='activate'){
-        $('ac_user').textContent=d.username;
-        $('ac_pass').value=''; $('ac_pass2').value='';
-        show('activate'); alertBox('الحساب ده أول مرة. اختار كلمة السر بتاعتك.','ok'); b.disabled=false; return;
-      }
-      return call('login',{ username:u, password:$('li_pass').value })
-        .then(function(r){ state.token=r.token; localStorage.setItem('buffet.token',r.token); try{localStorage.removeItem('buffet.snap.v1');}catch(e){} boot(); })
-        .catch(function(e){ alertBox(e.message,'err'); b.disabled=false; });
-    })
-    .catch(function(e){ alertBox(e.message,'err'); b.disabled=false; });
+  var u=$('li_user').value, pw=$('li_pass').value;
+  var pre=call('startLogin',{ username:u }).catch(function(){ return null; });
+  var lg=(pw ? call('login',{ username:u, password:pw }).catch(function(e){ return { err:e.message }; })
+             : Promise.resolve({ err:'محتاج كلمة السر.' }));
+  Promise.all([pre,lg]).then(function(r){
+    var a=r[0], d=r[1];
+    if(a && a.mode==='activate'){
+      $('ac_user').textContent=a.username;
+      $('ac_pass').value=''; $('ac_pass2').value='';
+      show('activate'); alertBox('الحساب ده أول مرة. اختار كلمة السر بتاعتك.','ok'); b.disabled=false; return;
+    }
+    if(d && d.token){
+      state.token=d.token; localStorage.setItem('buffet.token',d.token);
+      try{localStorage.removeItem('buffet.snap.v1');}catch(e){}
+      boot(); return;
+    }
+    alertBox((d && d.err) || 'تعذّر الدخول. جرّب تاني.', 'err'); b.disabled=false;
+  });
 };
 $('ac_btn').onclick=function(){
   var b=this; b.disabled=true;
